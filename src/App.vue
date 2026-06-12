@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const history = ref([])
+const historyCollapsed = ref(true)
 const currentInput = ref('0')
 const storedValue = ref(null)
 const pendingOperator = ref(null)
@@ -386,8 +387,15 @@ onBeforeUnmount(() => {
 <template>
   <div class="calculator-page">
     <aside class="history-panel">
-      <header class="history-header">历史记录</header>
-      <div class="history-content">
+      <header
+        class="history-header"
+        :class="{ collapsed: historyCollapsed }"
+        @click="historyCollapsed = !historyCollapsed"
+      >
+        <span class="history-header-text">历史记录</span>
+        <span class="history-toggle">{{ historyCollapsed ? '▼' : '▲' }}</span>
+      </header>
+      <div v-if="!historyCollapsed" class="history-content">
         <p v-if="history.length === 0" class="history-empty">暂无历史</p>
         <button
           v-for="item in history"
@@ -494,13 +502,50 @@ onBeforeUnmount(() => {
   color: var(--win10-text);
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color 0.2s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.history-header:hover {
+  color: #666;
+}
+
+.history-header.collapsed {
+  margin-bottom: 0;
+}
+
+.history-toggle {
+  font-size: 11px;
+  display: inline-flex;
+  transition: transform 0.2s ease;
 }
 
 .history-content {
-  min-height: 200px;
+  min-height: 100px;
+  max-height: 400px;
   display: grid;
   gap: 6px;
   align-content: start;
+  overflow-y: auto;
+  padding: 10px 0;
+  animation: slideDown 0.2s ease;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 400px;
+  }
 }
 
 .history-empty {
