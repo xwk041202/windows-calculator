@@ -475,54 +475,81 @@ onBeforeUnmount(() => {
 .calculator-page {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 240px 1fr;
+  background: var(--win10-bg);
+  color: var(--win10-text);
 }
 
 .history-panel {
-  border-right: 1px solid #d9d9d9;
-  padding: 16px;
+  border-right: 1px solid var(--win10-border);
+  padding: 12px;
+  background: var(--win10-bg);
+  overflow-y: auto;
 }
 
 .history-header {
-  font-size: 14px;
-  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 10px 0;
+  color: var(--win10-text);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .history-content {
   min-height: 200px;
   display: grid;
-  gap: 8px;
+  gap: 6px;
   align-content: start;
 }
 
 .history-empty {
-  color: #7f7f7f;
+  color: var(--win10-text-light);
+  font-size: 12px;
+  text-align: center;
+  padding: 20px 0;
 }
 
 .history-item {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   text-align: right;
-  border: 1px solid #d8d8d8;
-  background: #fff;
+  border: 1px solid var(--win10-border);
+  background: var(--win10-result-bg);
   padding: 8px;
   cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.15s ease;
+}
+
+.history-item:hover {
+  border-color: #888;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.history-item:active {
+  border-color: #666;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 .history-expression {
-  color: #777;
-  font-size: 12px;
+  color: var(--win10-text-light);
+  font-size: 11px;
+  font-family: 'Consolas', monospace;
 }
 
 .history-result {
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--win10-text);
 }
 
 .calculator-shell {
-  padding: 16px;
+  padding: 20px;
   display: grid;
   grid-template-rows: auto auto 1fr;
-  gap: 14px;
+  gap: 16px;
+  max-width: 500px;
 }
 
 .top-bar {
@@ -533,31 +560,44 @@ onBeforeUnmount(() => {
 
 .title {
   margin: 0;
-  font-size: 28px;
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.5px;
 }
 
 .mode-hint {
-  color: #666;
-  font-size: 14px;
+  color: var(--win10-text-light);
+  font-size: 12px;
+  opacity: 0.8;
 }
 
 .display-panel {
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--win10-border);
+  border-radius: 2px;
   padding: 14px;
   display: grid;
-  gap: 8px;
+  gap: 4px;
+  background: var(--win10-result-bg);
 }
 
 .expression-line {
   text-align: right;
-  color: #666;
-  min-height: 22px;
+  color: var(--win10-text-light);
+  min-height: 18px;
+  font-size: 13px;
+  font-family: 'Segoe UI', sans-serif;
+  letter-spacing: 0.3px;
 }
 
 .result-line {
   text-align: right;
-  font-size: 36px;
-  min-height: 42px;
+  font-size: 44px;
+  min-height: 52px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  word-break: break-all;
+  color: var(--win10-text);
 }
 
 .keypad-panel {
@@ -572,27 +612,85 @@ onBeforeUnmount(() => {
 
 .row-memory {
   grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px !important;
 }
 
 .row-operations,
 .row-number {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px !important;
 }
 
 button {
-  height: 46px;
-  border: 1px solid #d0d0d0;
-  background: #f5f5f5;
+  height: 48px;
+  border: 1px solid var(--win10-border);
+  background: var(--win10-button-bg);
+  color: var(--win10-text);
   cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  border-radius: 2px;
+  transition: all 0.15s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button:hover:not(:disabled) {
+  background: var(--win10-button-hover);
+  border-color: #888;
+}
+
+button:active:not(:disabled) {
+  background: var(--win10-button-active);
+  border-color: #666;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 button:disabled {
-  opacity: 0.55;
+  background: var(--win10-button-disabled);
+  color: #aaa;
   cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .memory-button {
-  background: #efefef;
+  background: #f5f5f5;
+  font-size: 12px;
+}
+
+.memory-button:disabled {
+  background: #e8e8e8;
+  color: #999;
+}
+
+.row-operations button:nth-child(1) {
+  background: var(--win10-operator-bg);
+}
+
+.row-operations button:nth-child(1):hover:not(:disabled) {
+  background: var(--win10-operator-hover);
+}
+
+.row-operations button:nth-child(1):active:not(:disabled) {
+  background: #e0e0e0;
+}
+
+.row-operations button:nth-child(2),
+.row-operations button:nth-child(3),
+.row-operations button:nth-child(4) {
+  background: #fff;
+}
+
+.row-operations button:nth-child(2):hover:not(:disabled),
+.row-operations button:nth-child(3):hover:not(:disabled),
+.row-operations button:nth-child(4):hover:not(:disabled) {
+  background: #f5f5f5;
+}
+
+.row-operations button:nth-child(2):active:not(:disabled),
+.row-operations button:nth-child(3):active:not(:disabled),
+.row-operations button:nth-child(4):active:not(:disabled) {
+  background: #e8e8e8;
 }
 
 @media (max-width: 900px) {
@@ -602,7 +700,79 @@ button:disabled {
 
   .history-panel {
     border-right: 0;
-    border-bottom: 1px solid #d9d9d9;
+    border-bottom: 1px solid var(--win10-border);
+    max-height: 200px;
+  }
+
+  .calculator-shell {
+    max-width: none;
+  }
+
+  .result-line {
+    font-size: 36px;
+    min-height: 42px;
+  }
+
+  button {
+    height: 42px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .calculator-shell {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+
+  .mode-hint {
+    font-size: 11px;
+  }
+
+  button {
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .result-line {
+    font-size: 28px;
+    min-height: 32px;
+  }
+}
+</style>
+
+<style>
+:root {
+  --win10-bg: #f0f0f0;
+  --win10-border: #d0d0d0;
+  --win10-text: #000;
+  --win10-text-light: #7f7f7f;
+  --win10-button-bg: #e8e8e8;
+  --win10-button-hover: #ddd;
+  --win10-button-active: #c0c0c0;
+  --win10-button-disabled: #e0e0e0;
+  --win10-operator-bg: #fff;
+  --win10-operator-hover: #f5f5f5;
+  --win10-result-bg: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --win10-bg: #2d2d2d;
+    --win10-border: #404040;
+    --win10-text: #e0e0e0;
+    --win10-text-light: #909090;
+    --win10-button-bg: #3a3a3a;
+    --win10-button-hover: #4a4a4a;
+    --win10-button-active: #505050;
+    --win10-button-disabled: #333;
+    --win10-operator-bg: #333;
+    --win10-operator-hover: #3a3a3a;
+    --win10-result-bg: #1e1e1e;
   }
 }
 </style>
