@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const activeMode = ref('standard')
 
 const history = ref([])
-const historyCollapsed = ref(true)
+const historyOpen = ref(false)
 const currentInput = ref('0')
 const storedValue = ref(null)
 const pendingOperator = ref(null)
@@ -350,9 +350,16 @@ function parseDisplay() {
 
 function setMode(mode) {
   activeMode.value = mode
+  if (mode !== 'standard') {
+    historyOpen.value = false
+  }
   if (mode === 'programmer') {
     syncProgrammerMode()
   }
+}
+
+function toggleHistory() {
+  historyOpen.value = !historyOpen.value
 }
 
 function swapUnits() {
@@ -771,46 +778,53 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="calculator-page">
-    <aside class="history-panel">
-      <header
-        class="history-header"
-        :class="{ collapsed: historyCollapsed }"
-        @click="historyCollapsed = !historyCollapsed"
-      >
-        <span class="history-header-text">历史记录</span>
-        <span class="history-toggle">{{ historyCollapsed ? '▼' : '▲' }}</span>
-      </header>
-      <div v-if="!historyCollapsed" class="history-content">
-        <p v-if="history.length === 0" class="history-empty">暂无历史</p>
-        <button
-          v-for="item in history"
-          :key="item.id"
-          class="history-item"
-          @click="useHistory(item)"
-        >
-          <span class="history-expression">{{ item.expression }}</span>
-          <span class="history-result">{{ item.result }}</span>
-        </button>
-      </div>
-    </aside>
-
     <main class="calculator-shell">
       <header class="top-bar">
         <div>
           <h1 class="title">{{ activeModeLabel }}</h1>
           <span class="mode-hint">Windows10 风格计算器</span>
         </div>
-        <div class="mode-menu">
-          <label class="mode-menu-label">
-            <span>模式选择</span>
-            <select v-model="activeMode" @change="setMode(activeMode)">
-              <option v-for="option in modeOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
+        <div class="top-actions">
+          <button
+            v-if="activeMode === 'standard'"
+            type="button"
+            class="history-button"
+            :class="{ active: historyOpen }"
+            @click="toggleHistory"
+          >
+            <span class="history-button-icon">🕘</span>
+          </button>
+
+          <div class="mode-menu">
+            <label class="mode-menu-label">
+              <select v-model="activeMode" @change="setMode(activeMode)">
+                <option v-for="option in modeOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+          </div>
         </div>
       </header>
+
+      <div v-if="activeMode === 'standard' && historyOpen" class="history-popover">
+        <header class="history-popover-header">
+          <span>历史记录</span>
+          <button type="button" class="history-close-button" @click="historyOpen = false">关闭</button>
+        </header>
+        <div class="history-content">
+          <p v-if="history.length === 0" class="history-empty">暂无历史</p>
+          <button
+            v-for="item in history"
+            :key="item.id"
+            class="history-item"
+            @click="useHistory(item)"
+          >
+            <span class="history-expression">{{ item.expression }}</span>
+            <span class="history-result">{{ item.result }}</span>
+          </button>
+        </div>
+      </div>
 
       <section v-if="activeMode === 'standard'">
         <section class="display-panel">
@@ -1104,6 +1118,8 @@ onBeforeUnmount(() => {
   grid-template-rows: auto auto 1fr;
   gap: 16px;
   max-width: 500px;
+  position: relative;
+  overflow: visible;
 }
 
 .top-bar {
@@ -1126,25 +1142,100 @@ onBeforeUnmount(() => {
   opacity: 0.8;
 }
 
+.top-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.history-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--win10-result-bg);
+  white-space: nowrap;
+}
+
+.history-button.active {
+  background: var(--win10-button-bg);
+  border-color: #888;
+}
+
+.history-button-icon {
+  font-size: 14px;
+}
+
 .mode-menu {
-  min-width: 220px;
+  min-width: 0;
 }
 
 .mode-menu-label {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   color: var(--win10-text-light);
+  white-space: nowrap;
 }
 
 .mode-menu-label select {
   height: 38px;
+  min-width: 170px;
+  flex: 1;
   border: 1px solid var(--win10-border);
   border-radius: 2px;
   background: var(--win10-result-bg);
   color: var(--win10-text);
   padding: 0 10px;
   font: inherit;
+}
+
+.history-popover {
+  position: absolute;
+  top: 86px;
+  right: 20px;
+  z-index: 10;
+  width: min(360px, calc(100vw - 280px));
+  min-width: 260px;
+  border: 1px solid var(--win10-border);
+  border-radius: 4px;
+  background: var(--win10-result-bg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.history-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--win10-text);
+}
+
+.history-close-button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: var(--win10-bg);
+}
+
+.history-content {
+  min-height: 100px;
+  max-height: 360px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  overflow-y: auto;
+  padding: 0;
+  animation: slideDown 0.2s ease;
 }
 
 .programmer-panel {
@@ -1474,12 +1565,19 @@ button:disabled {
     flex-direction: column;
   }
 
+  .top-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
   .mode-menu {
     width: 100%;
   }
 
   .mode-menu-label select {
     width: 100%;
+    min-width: 0;
   }
 
   .title {
