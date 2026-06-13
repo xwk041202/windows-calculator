@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+const activeMode = ref('standard')
 
 const history = ref([])
 const historyCollapsed = ref(true)
@@ -11,6 +13,10 @@ const lastOperator = ref(null)
 const lastOperand = ref(null)
 const expressionText = ref('')
 const hasError = ref(false)
+const unitCategory = ref('length')
+const unitValue = ref('1')
+const unitFrom = ref('kilometer')
+const unitTo = ref('mile')
 
 const operatorSymbols = {
   add: '+',
@@ -19,8 +25,81 @@ const operatorSymbols = {
   div: '÷',
 }
 
+const modeLabels = {
+  standard: '标准',
+  unit: '单位换算',
+}
+
+const unitCategories = {
+  length: {
+    label: '长度',
+    units: {
+      millimeter: { label: '毫米', factor: 0.001 },
+      centimeter: { label: '厘米', factor: 0.01 },
+      meter: { label: '米', factor: 1 },
+      kilometer: { label: '千米', factor: 1000 },
+      inch: { label: '英寸', factor: 0.0254 },
+      foot: { label: '英尺', factor: 0.3048 },
+      yard: { label: '码', factor: 0.9144 },
+      mile: { label: '英里', factor: 1609.344 },
+    },
+  },
+  mass: {
+    label: '质量',
+    units: {
+      gram: { label: '克', factor: 1 },
+      kilogram: { label: '千克', factor: 1000 },
+      ounce: { label: '盎司', factor: 28.349523125 },
+      pound: { label: '磅', factor: 453.59237 },
+    },
+  },
+  temperature: {
+    label: '温度',
+    units: {
+      celsius: { label: '摄氏度' },
+      fahrenheit: { label: '华氏度' },
+      kelvin: { label: '开尔文' },
+    },
+  },
+}
+
+const unitCategoryOptions = computed(() =>
+  Object.entries(unitCategories).map(([value, category]) => ({ value, label: category.label })),
+)
+
+const unitOptions = computed(() => {
+  const category = unitCategories[unitCategory.value]
+  return Object.entries(category.units).map(([value, unit]) => ({ value, label: unit.label }))
+})
+
 const displayValue = computed(() => currentInput.value)
 const expressionLine = computed(() => expressionText.value)
+const activeModeLabel = computed(() => modeLabels[activeMode.value])
+
+const unitResult = computed(() => {
+  const value = Number.parseFloat(unitValue.value)
+  if (Number.isNaN(value)) {
+    return '无效输入'
+  }
+
+  const category = unitCategories[unitCategory.value]
+  const fromUnit = category.units[unitFrom.value]
+  const toUnit = category.units[unitTo.value]
+
+  if (!fromUnit || !toUnit) {
+    return '无效单位'
+  }
+
+  if (unitCategory.value === 'temperature') {
+    const celsius = convertTemperature(value, unitFrom.value)
+    const result = convertTemperatureFromCelsius(celsius, unitTo.value)
+    return formatUnitNumber(result)
+  }
+
+  const baseValue = value * fromUnit.factor
+  const result = baseValue / toUnit.factor
+  return formatUnitNumber(result)
+})
 
 const memoryButtons = ['M+', 'M-', 'MR', 'MC', 'MS', 'M▼']
 
@@ -40,10 +119,54 @@ function formatNumber(value) {
   return normalized.toString()
 }
 
+function formatUnitNumber(value) {
+  if (!Number.isFinite(value)) {
+    return '无效输入'
+  }
+  const normalized = normalizeNumber(value)
+  return normalized.toString()
+}
+
+function convertTemperature(value, fromUnit) {
+  if (fromUnit === 'celsius') {
+    return value
+  }
+  if (fromUnit === 'fahrenheit') {
+    return ((value - 32) * 5) / 9
+  }
+  return value - 273.15
+}
+
+function convertTemperatureFromCelsius(value, toUnit) {
+  if (toUnit === 'celsius') {
+    return value
+  }
+  if (toUnit === 'fahrenheit') {
+    return (value * 9) / 5 + 32
+  }
+  return value + 273.15
+}
+
 function parseDisplay() {
   const parsed = Number(currentInput.value)
   return Number.isNaN(parsed) ? 0 : parsed
 }
+
+function setMode(mode) {
+  activeMode.value = mode
+}
+
+function swapUnits() {
+  const previousFrom = unitFrom.value
+  unitFrom.value = unitTo.value
+  unitTo.value = previousFrom
+}
+
+watch(unitCategory, () => {
+  const unitKeys = Object.keys(unitCategories[unitCategory.value].units)
+  unitFrom.value = unitKeys[0]
+  unitTo.value = unitKeys[1] ?? unitKeys[0]
+})
 
 function setError(message) {
   hasError.value = true
@@ -299,6 +422,10 @@ function useHistory(item) {
 }
 
 function handleAction(action) {
+  if (activeMode.value !== 'standard') {
+    return
+  }
+
   if (action.startsWith('digit:')) {
     appendDigit(action.split(':')[1])
     return
@@ -345,6 +472,10 @@ function handleAction(action) {
 }
 
 function onKeydown(event) {
+  if (activeMode.value !== 'standard') {
+    return
+  }
+
   const { key } = event
 
   if (/^[0-9]$/.test(key)) {
@@ -411,68 +542,135 @@ onBeforeUnmount(() => {
 
     <main class="calculator-shell">
       <header class="top-bar">
-        <h1 class="title">标准</h1>
-        <span class="mode-hint">Windows10 风格计算器</span>
-      </header>
-
-      <section class="display-panel">
-        <div class="expression-line">{{ expressionLine }}</div>
-        <div class="result-line">{{ displayValue }}</div>
-      </section>
-
-      <section class="keypad-panel">
-        <div class="row row-memory">
+        <div>
+          <h1 class="title">{{ activeModeLabel }}</h1>
+          <span class="mode-hint">Windows10 风格计算器</span>
+        </div>
+        <div class="mode-switcher" role="tablist" aria-label="计算器模式切换">
           <button
-            v-for="label in memoryButtons"
-            :key="label"
             type="button"
-            class="memory-button"
-            disabled
+            class="mode-switch-button"
+            :class="{ active: activeMode === 'standard' }"
+            @click="setMode('standard')"
           >
-            {{ label }}
+            标准
+          </button>
+          <button
+            type="button"
+            class="mode-switch-button"
+            :class="{ active: activeMode === 'unit' }"
+            @click="setMode('unit')"
+          >
+            单位换算
           </button>
         </div>
+      </header>
 
-        <div class="row row-operations">
-          <button type="button" @click="handleAction('percent')">%</button>
-          <button type="button" @click="handleAction('ce')">CE</button>
-          <button type="button" @click="handleAction('c')">C</button>
-          <button type="button" @click="handleAction('backspace')">⌫</button>
-        </div>
+      <section v-if="activeMode === 'standard'">
+        <section class="display-panel">
+          <div class="expression-line">{{ expressionLine }}</div>
+          <div class="result-line">{{ displayValue }}</div>
+        </section>
 
-        <div class="row row-operations">
-          <button type="button" @click="handleAction('reciprocal')">1/x</button>
-          <button type="button" @click="handleAction('square')">x²</button>
-          <button type="button" @click="handleAction('sqrt')">√x</button>
-          <button type="button" @click="handleAction('div')">÷</button>
-        </div>
+        <section class="keypad-panel">
+          <div class="row row-memory">
+            <button
+              v-for="label in memoryButtons"
+              :key="label"
+              type="button"
+              class="memory-button"
+              disabled
+            >
+              {{ label }}
+            </button>
+          </div>
 
-        <div class="row row-number">
-          <button type="button" @click="handleAction('digit:7')">7</button>
-          <button type="button" @click="handleAction('digit:8')">8</button>
-          <button type="button" @click="handleAction('digit:9')">9</button>
-          <button type="button" @click="handleAction('mul')">×</button>
-        </div>
+          <div class="row row-operations">
+            <button type="button" @click="handleAction('percent')">%</button>
+            <button type="button" @click="handleAction('ce')">CE</button>
+            <button type="button" @click="handleAction('c')">C</button>
+            <button type="button" @click="handleAction('backspace')">⌫</button>
+          </div>
 
-        <div class="row row-number">
-          <button type="button" @click="handleAction('digit:4')">4</button>
-          <button type="button" @click="handleAction('digit:5')">5</button>
-          <button type="button" @click="handleAction('digit:6')">6</button>
-          <button type="button" @click="handleAction('sub')">-</button>
-        </div>
+          <div class="row row-operations">
+            <button type="button" @click="handleAction('reciprocal')">1/x</button>
+            <button type="button" @click="handleAction('square')">x²</button>
+            <button type="button" @click="handleAction('sqrt')">√x</button>
+            <button type="button" @click="handleAction('div')">÷</button>
+          </div>
 
-        <div class="row row-number">
-          <button type="button" @click="handleAction('digit:1')">1</button>
-          <button type="button" @click="handleAction('digit:2')">2</button>
-          <button type="button" @click="handleAction('digit:3')">3</button>
-          <button type="button" @click="handleAction('add')">+</button>
-        </div>
+          <div class="row row-number">
+            <button type="button" @click="handleAction('digit:7')">7</button>
+            <button type="button" @click="handleAction('digit:8')">8</button>
+            <button type="button" @click="handleAction('digit:9')">9</button>
+            <button type="button" @click="handleAction('mul')">×</button>
+          </div>
 
-        <div class="row row-number">
-          <button type="button" @click="handleAction('sign')">±</button>
-          <button type="button" @click="handleAction('digit:0')">0</button>
-          <button type="button" @click="handleAction('decimal')">.</button>
-          <button type="button" @click="handleAction('equals')">=</button>
+          <div class="row row-number">
+            <button type="button" @click="handleAction('digit:4')">4</button>
+            <button type="button" @click="handleAction('digit:5')">5</button>
+            <button type="button" @click="handleAction('digit:6')">6</button>
+            <button type="button" @click="handleAction('sub')">-</button>
+          </div>
+
+          <div class="row row-number">
+            <button type="button" @click="handleAction('digit:1')">1</button>
+            <button type="button" @click="handleAction('digit:2')">2</button>
+            <button type="button" @click="handleAction('digit:3')">3</button>
+            <button type="button" @click="handleAction('add')">+</button>
+          </div>
+
+          <div class="row row-number">
+            <button type="button" @click="handleAction('sign')">±</button>
+            <button type="button" @click="handleAction('digit:0')">0</button>
+            <button type="button" @click="handleAction('decimal')">.</button>
+            <button type="button" @click="handleAction('equals')">=</button>
+          </div>
+        </section>
+      </section>
+
+      <section v-else class="unit-converter-panel">
+        <div class="converter-card">
+          <label class="converter-field">
+            <span>类别</span>
+            <select v-model="unitCategory">
+              <option v-for="option in unitCategoryOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+
+          <div class="converter-row">
+            <label class="converter-field">
+              <span>从</span>
+              <select v-model="unitFrom">
+                <option v-for="option in unitOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+
+            <button type="button" class="swap-button" @click="swapUnits">⇄</button>
+
+            <label class="converter-field">
+              <span>到</span>
+              <select v-model="unitTo">
+                <option v-for="option in unitOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+          </div>
+
+          <label class="converter-field converter-input-field">
+            <span>数值</span>
+            <input v-model="unitValue" type="text" inputmode="decimal" placeholder="输入要换算的数值" />
+          </label>
+
+          <div class="converter-result">
+            <span>结果</span>
+            <strong>{{ unitResult }}</strong>
+          </div>
         </div>
       </section>
     </main>
@@ -599,8 +797,9 @@ onBeforeUnmount(() => {
 
 .top-bar {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .title {
@@ -614,6 +813,98 @@ onBeforeUnmount(() => {
   color: var(--win10-text-light);
   font-size: 12px;
   opacity: 0.8;
+}
+
+.mode-switcher {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, auto));
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--win10-border);
+  border-radius: 4px;
+  background: var(--win10-result-bg);
+}
+
+.mode-switch-button {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: transparent;
+}
+
+.mode-switch-button.active {
+  background: var(--win10-button-bg);
+  border-color: #888;
+}
+
+.unit-converter-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.converter-card {
+  border: 1px solid var(--win10-border);
+  border-radius: 2px;
+  background: var(--win10-result-bg);
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.converter-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--win10-text-light);
+}
+
+.converter-field select,
+.converter-field input {
+  height: 42px;
+  border: 1px solid var(--win10-border);
+  border-radius: 2px;
+  background: var(--win10-bg);
+  color: var(--win10-text);
+  padding: 0 10px;
+  font: inherit;
+}
+
+.converter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.swap-button {
+  width: 42px;
+  padding: 0;
+  align-self: end;
+}
+
+.converter-input-field input {
+  font-size: 20px;
+}
+
+.converter-result {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--win10-border);
+  border-radius: 2px;
+  background: var(--win10-bg);
+}
+
+.converter-result span {
+  font-size: 12px;
+  color: var(--win10-text-light);
+}
+
+.converter-result strong {
+  font-size: 28px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
 }
 
 .display-panel {
@@ -770,6 +1061,18 @@ button:disabled {
     gap: 12px;
   }
 
+  .top-bar {
+    flex-direction: column;
+  }
+
+  .mode-switcher {
+    width: 100%;
+  }
+
+  .mode-switch-button {
+    width: 100%;
+  }
+
   .title {
     font-size: 20px;
   }
@@ -786,6 +1089,14 @@ button:disabled {
   .result-line {
     font-size: 28px;
     min-height: 32px;
+  }
+
+  .converter-row {
+    grid-template-columns: 1fr;
+  }
+
+  .swap-button {
+    width: 100%;
   }
 }
 </style>
