@@ -17,6 +17,12 @@ const unitCategory = ref('length')
 const unitValue = ref('1')
 const unitFrom = ref('kilometer')
 const unitTo = ref('mile')
+const programmerValue = ref('0')
+const programmerBase = ref('dec')
+const programmerPendingOperator = ref(null)
+const programmerStoredValue = ref(null)
+const programmerSecondValue = ref('0')
+const programmerShiftAmount = ref('1')
 
 const operatorSymbols = {
   add: '+',
@@ -25,10 +31,40 @@ const operatorSymbols = {
   div: '÷',
 }
 
+const modeOptions = [
+  { value: 'standard', label: '标准' },
+  { value: 'unit', label: '单位换算' },
+  { value: 'programmer', label: '程序员' },
+]
+
 const modeLabels = {
   standard: '标准',
   unit: '单位换算',
+  programmer: '程序员',
 }
+
+const programmerBaseOptions = [
+  { value: 'bin', label: 'BIN', radix: 2 },
+  { value: 'oct', label: 'OCT', radix: 8 },
+  { value: 'dec', label: 'DEC', radix: 10 },
+  { value: 'hex', label: 'HEX', radix: 16 },
+]
+
+const programmerOperations = [
+  { value: 'and', label: 'AND' },
+  { value: 'or', label: 'OR' },
+  { value: 'xor', label: 'XOR' },
+  { value: 'not', label: 'NOT' },
+  { value: 'lshift', label: '<<' },
+  { value: 'rshift', label: '>>' },
+]
+
+const programmerDigitRows = [
+  ['0', '1', '2', '3'],
+  ['4', '5', '6', '7'],
+  ['8', '9', 'A', 'B'],
+  ['C', 'D', 'E', 'F'],
+]
 
 const unitCategories = {
   length: {
@@ -75,6 +111,9 @@ const unitOptions = computed(() => {
 const displayValue = computed(() => currentInput.value)
 const expressionLine = computed(() => expressionText.value)
 const activeModeLabel = computed(() => modeLabels[activeMode.value])
+const activeModeOptionLabel = computed(
+  () => modeOptions.find((option) => option.value === activeMode.value)?.label ?? '标准',
+)
 
 const unitResult = computed(() => {
   const value = Number.parseFloat(unitValue.value)
@@ -101,6 +140,34 @@ const unitResult = computed(() => {
   return formatUnitNumber(result)
 })
 
+const programmerCurrentValue = computed(() => parseProgrammerValue(programmerValue.value))
+const programmerSecondParsedValue = computed(() => parseProgrammerValue(programmerSecondValue.value))
+
+const programmerFormattedValues = computed(() => {
+  const value = programmerCurrentValue.value
+  return {
+    bin: formatProgrammerValue(value, 2),
+    oct: formatProgrammerValue(value, 8),
+    dec: formatProgrammerValue(value, 10),
+    hex: formatProgrammerValue(value, 16),
+  }
+})
+
+const programmerExpression = computed(() => {
+  if (!programmerPendingOperator.value) {
+    return ''
+  }
+  const operatorLabel = programmerOperations.find((item) => item.value === programmerPendingOperator.value)?.label ?? ''
+  const left = formatProgrammerValue(programmerStoredValue.value ?? 0, getProgrammerRadix())
+  const right = formatProgrammerValue(programmerSecondParsedValue.value, getProgrammerRadix())
+  if (programmerPendingOperator.value === 'not') {
+    return `${operatorLabel} ${left}`
+  }
+  return `${left} ${operatorLabel} ${right}`
+})
+
+const programmerResult = computed(() => formatProgrammerValue(programmerCurrentValue.value, getProgrammerRadix()))
+
 const memoryButtons = ['M+', 'M-', 'MR', 'MC', 'MS', 'M▼']
 
 function normalizeNumber(value) {
@@ -125,6 +192,135 @@ function formatUnitNumber(value) {
   }
   const normalized = normalizeNumber(value)
   return normalized.toString()
+}
+
+function getProgrammerRadix() {
+  return programmerBaseOptions.find((option) => option.value === programmerBase.value)?.radix ?? 10
+}
+
+function parseProgrammerValue(value) {
+  const normalized = String(value).trim()
+  if (normalized.length === 0 || normalized === '-') {
+    return 0
+  }
+
+  const radix = getProgrammerRadix()
+  const parsed = Number.parseInt(normalized, radix)
+  return Number.isNaN(parsed) ? 0 : parsed | 0
+}
+
+function formatProgrammerValue(value, radix) {
+  const normalized = Number(value) | 0
+  if (radix === 2) {
+    return (normalized >>> 0).toString(2)
+  }
+  if (radix === 8) {
+    return (normalized >>> 0).toString(8)
+  }
+  if (radix === 16) {
+    return (normalized >>> 0).toString(16).toUpperCase()
+  }
+  return normalized.toString(10)
+}
+
+function formatProgrammerAllBases(value) {
+  const normalized = Number(value) | 0
+  return {
+    bin: (normalized >>> 0).toString(2),
+    oct: (normalized >>> 0).toString(8),
+    dec: normalized.toString(10),
+    hex: (normalized >>> 0).toString(16).toUpperCase(),
+  }
+}
+
+function syncProgrammerInputFromValue(value) {
+  const radix = getProgrammerRadix()
+  programmerValue.value = formatProgrammerValue(value, radix)
+}
+
+function applyProgrammerResult(value) {
+  const normalized = Number(value) | 0
+  programmerStoredValue.value = normalized
+  syncProgrammerInputFromValue(normalized)
+}
+
+function handleProgrammerOperation(operation) {
+  const currentValue = programmerCurrentValue.value
+
+  if (operation === 'not') {
+    applyProgrammerResult(~currentValue)
+    programmerPendingOperator.value = null
+    return
+  }
+
+  if (operation === 'lshift' || operation === 'rshift') {
+    const shiftAmount = Math.max(0, Number.parseInt(programmerShiftAmount.value, 10) || 0) & 31
+    const result = operation === 'lshift' ? currentValue << shiftAmount : currentValue >> shiftAmount
+    applyProgrammerResult(result)
+    programmerPendingOperator.value = null
+    return
+  }
+
+  if (programmerPendingOperator.value && programmerStoredValue.value !== null) {
+    const left = programmerStoredValue.value | 0
+    const right = currentValue | 0
+    let result = left
+    if (programmerPendingOperator.value === 'and') {
+      result = left & right
+    } else if (programmerPendingOperator.value === 'or') {
+      result = left | right
+    } else if (programmerPendingOperator.value === 'xor') {
+      result = left ^ right
+    }
+    applyProgrammerResult(result)
+  }
+
+  programmerStoredValue.value = programmerCurrentValue.value | 0
+  programmerPendingOperator.value = operation
+  programmerSecondValue.value = '0'
+}
+
+function finalizeProgrammerOperation() {
+  if (!programmerPendingOperator.value || programmerStoredValue.value === null) {
+    return
+  }
+
+  const left = programmerStoredValue.value | 0
+  const right = programmerCurrentValue.value | 0
+  let result = right
+
+  if (programmerPendingOperator.value === 'and') {
+    result = left & right
+  } else if (programmerPendingOperator.value === 'or') {
+    result = left | right
+  } else if (programmerPendingOperator.value === 'xor') {
+    result = left ^ right
+  }
+
+  applyProgrammerResult(result)
+  programmerPendingOperator.value = null
+  programmerStoredValue.value = null
+}
+
+function updateProgrammerInput(rawValue) {
+  const radix = getProgrammerRadix()
+  if (rawValue.trim().length === 0) {
+    programmerValue.value = '0'
+    return
+  }
+
+  const allowedPattern = radix === 16 ? /^[0-9a-fA-F]+$/ : radix === 10 ? /^-?[0-9]+$/ : radix === 8 ? /^[0-7]+$/ : /^[01]+$/
+  const sanitized = radix === 10 ? rawValue.replace(/[^0-9-]/g, '') : rawValue.replace(/[^0-9a-fA-F]/g, '')
+
+  if (!allowedPattern.test(sanitized)) {
+    return
+  }
+
+  programmerValue.value = sanitized
+}
+
+function syncProgrammerMode() {
+  syncProgrammerInputFromValue(programmerCurrentValue.value)
 }
 
 function convertTemperature(value, fromUnit) {
@@ -154,6 +350,9 @@ function parseDisplay() {
 
 function setMode(mode) {
   activeMode.value = mode
+  if (mode === 'programmer') {
+    syncProgrammerMode()
+  }
 }
 
 function swapUnits() {
@@ -166,6 +365,10 @@ watch(unitCategory, () => {
   const unitKeys = Object.keys(unitCategories[unitCategory.value].units)
   unitFrom.value = unitKeys[0]
   unitTo.value = unitKeys[1] ?? unitKeys[0]
+})
+
+watch(programmerBase, () => {
+  syncProgrammerMode()
 })
 
 function setError(message) {
@@ -422,6 +625,57 @@ function useHistory(item) {
 }
 
 function handleAction(action) {
+  if (activeMode.value === 'programmer') {
+    if (action === 'equals') {
+      finalizeProgrammerOperation()
+      return
+    }
+
+    if (action.startsWith('digit:')) {
+      const digit = action.split(':')[1]
+      updateProgrammerInput(`${programmerValue.value === '0' ? '' : programmerValue.value}${digit}`)
+      return
+    }
+
+    if (action === 'backspace') {
+      programmerValue.value = programmerValue.value.length <= 1 ? '0' : programmerValue.value.slice(0, -1)
+      return
+    }
+
+    if (action === 'c') {
+      programmerValue.value = '0'
+      programmerStoredValue.value = null
+      programmerPendingOperator.value = null
+      programmerSecondValue.value = '0'
+      return
+    }
+
+    if (action === 'ce') {
+      programmerValue.value = '0'
+      return
+    }
+
+    if (action === 'sign') {
+      programmerValue.value = programmerValue.value.startsWith('-') ? programmerValue.value.slice(1) : `-${programmerValue.value}`
+      return
+    }
+
+    if (action === 'and' || action === 'or' || action === 'xor' || action === 'not' || action === 'lshift' || action === 'rshift') {
+      if (action === 'not' || action === 'lshift' || action === 'rshift') {
+        handleProgrammerOperation(action)
+        return
+      }
+      handleProgrammerOperation(action)
+      return
+    }
+
+    if (action === 'decimal') {
+      return
+    }
+
+    return
+  }
+
   if (activeMode.value !== 'standard') {
     return
   }
@@ -546,23 +800,15 @@ onBeforeUnmount(() => {
           <h1 class="title">{{ activeModeLabel }}</h1>
           <span class="mode-hint">Windows10 风格计算器</span>
         </div>
-        <div class="mode-switcher" role="tablist" aria-label="计算器模式切换">
-          <button
-            type="button"
-            class="mode-switch-button"
-            :class="{ active: activeMode === 'standard' }"
-            @click="setMode('standard')"
-          >
-            标准
-          </button>
-          <button
-            type="button"
-            class="mode-switch-button"
-            :class="{ active: activeMode === 'unit' }"
-            @click="setMode('unit')"
-          >
-            单位换算
-          </button>
+        <div class="mode-menu">
+          <label class="mode-menu-label">
+            <span>模式选择</span>
+            <select v-model="activeMode" @change="setMode(activeMode)">
+              <option v-for="option in modeOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
         </div>
       </header>
 
@@ -629,7 +875,7 @@ onBeforeUnmount(() => {
         </section>
       </section>
 
-      <section v-else class="unit-converter-panel">
+      <section v-else-if="activeMode === 'unit'" class="unit-converter-panel">
         <div class="converter-card">
           <label class="converter-field">
             <span>类别</span>
@@ -670,6 +916,71 @@ onBeforeUnmount(() => {
           <div class="converter-result">
             <span>结果</span>
             <strong>{{ unitResult }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="activeMode === 'programmer'" class="programmer-panel">
+        <div class="programmer-card">
+          <div class="programmer-display">
+            <div class="programmer-expression">{{ programmerExpression }}</div>
+            <div class="programmer-value">{{ programmerResult }}</div>
+          </div>
+
+          <div class="programmer-base-grid">
+            <div v-for="item in programmerBaseOptions" :key="item.value" class="programmer-base-item">
+              <span>{{ item.label }}</span>
+              <strong>{{ programmerFormattedValues[item.value] }}</strong>
+            </div>
+          </div>
+
+          <div class="programmer-controls">
+            <label class="converter-field">
+              <span>输入基数</span>
+              <select v-model="programmerBase">
+                <option v-for="option in programmerBaseOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+
+            <label class="converter-field converter-input-field">
+              <span>数值</span>
+              <input
+                :value="programmerValue"
+                type="text"
+                inputmode="text"
+                placeholder="输入整数"
+                @input="updateProgrammerInput($event.target.value)"
+              />
+            </label>
+
+            <label class="converter-field converter-input-field">
+              <span>移位位数</span>
+              <input v-model="programmerShiftAmount" type="text" inputmode="numeric" />
+            </label>
+          </div>
+
+          <div class="programmer-keys">
+            <button v-for="item in programmerOperations" :key="item.value" type="button" @click="handleAction(item.value)">
+              {{ item.label }}
+            </button>
+          </div>
+
+          <div class="programmer-digit-stack">
+            <div v-for="row in programmerDigitRows" :key="row[0]" class="programmer-digit-row">
+              <button v-for="digit in row" :key="digit" type="button" @click="handleAction(`digit:${digit}`)">
+                {{ digit }}
+              </button>
+            </div>
+          </div>
+
+          <div class="programmer-keys programmer-actions">
+            <button type="button" @click="handleAction('ce')">CE</button>
+            <button type="button" @click="handleAction('c')">C</button>
+            <button type="button" @click="handleAction('backspace')">⌫</button>
+            <button type="button" @click="handleAction('equals')">=</button>
+            <button type="button" @click="handleAction('sign')">±</button>
           </div>
         </div>
       </section>
@@ -815,26 +1126,120 @@ onBeforeUnmount(() => {
   opacity: 0.8;
 }
 
-.mode-switcher {
-  display: inline-grid;
-  grid-template-columns: repeat(2, minmax(0, auto));
+.mode-menu {
+  min-width: 220px;
+}
+
+.mode-menu-label {
+  display: grid;
   gap: 6px;
-  padding: 4px;
+  font-size: 12px;
+  color: var(--win10-text-light);
+}
+
+.mode-menu-label select {
+  height: 38px;
   border: 1px solid var(--win10-border);
-  border-radius: 4px;
+  border-radius: 2px;
   background: var(--win10-result-bg);
+  color: var(--win10-text);
+  padding: 0 10px;
+  font: inherit;
 }
 
-.mode-switch-button {
-  height: 34px;
-  padding: 0 14px;
-  font-size: 13px;
-  background: transparent;
+.programmer-panel {
+  display: grid;
+  gap: 16px;
 }
 
-.mode-switch-button.active {
-  background: var(--win10-button-bg);
-  border-color: #888;
+.programmer-card {
+  border: 1px solid var(--win10-border);
+  border-radius: 2px;
+  background: var(--win10-result-bg);
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.programmer-display {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--win10-border);
+  background: var(--win10-bg);
+  border-radius: 2px;
+}
+
+.programmer-expression {
+  font-size: 12px;
+  color: var(--win10-text-light);
+  min-height: 16px;
+}
+
+.programmer-value {
+  font-size: 30px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.programmer-base-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.programmer-base-item {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--win10-border);
+  background: var(--win10-bg);
+  padding: 10px;
+  border-radius: 2px;
+}
+
+.programmer-base-item span {
+  font-size: 11px;
+  color: var(--win10-text-light);
+}
+
+.programmer-base-item strong {
+  font-size: 16px;
+  word-break: break-all;
+}
+
+.programmer-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.programmer-digit-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  min-width: 0;
+}
+
+.programmer-digit-row {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.programmer-digit-row button,
+.programmer-keys button {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+}
+
+.programmer-keys {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .unit-converter-panel {
@@ -856,6 +1261,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 12px;
   color: var(--win10-text-light);
+  min-width: 0;
 }
 
 .converter-field select,
@@ -867,6 +1273,9 @@ onBeforeUnmount(() => {
   color: var(--win10-text);
   padding: 0 10px;
   font: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .converter-row {
@@ -1065,11 +1474,11 @@ button:disabled {
     flex-direction: column;
   }
 
-  .mode-switcher {
+  .mode-menu {
     width: 100%;
   }
 
-  .mode-switch-button {
+  .mode-menu-label select {
     width: 100%;
   }
 
@@ -1097,6 +1506,13 @@ button:disabled {
 
   .swap-button {
     width: 100%;
+  }
+
+  .programmer-digit-stack,
+  .programmer-controls,
+  .programmer-base-grid,
+  .programmer-keys {
+    grid-template-columns: 1fr;
   }
 }
 </style>
